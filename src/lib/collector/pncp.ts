@@ -117,15 +117,22 @@ export function isConsignadoRelevant(objeto: string): boolean {
     text.includes('cartão de benefício') ||
     text.includes('cartao de beneficio') ||
     text.includes('cartão de crédito consignado') ||
-    text.includes('cartao de credito consignado')
+    text.includes('cartao de credito consignado') ||
+    text.includes('cartão do servidor') ||
+    text.includes('cartao do servidor')
   );
 
   const hasEmprestimoEmFolha = (
-    (text.includes('empréstimo') || text.includes('emprestimo') || text.includes('crédito pessoal') || text.includes('credito pessoal')) &&
-    (text.includes('desconto em folha') || (text.includes('folha') && text.includes('servidor')))
+    (text.includes('empréstimo') || text.includes('emprestimo') || text.includes('crédito pessoal') || text.includes('credito pessoal') || text.includes('adiantamento salarial')) &&
+    (text.includes('desconto em folha') || (text.includes('folha') && text.includes('servidor')) || text.includes('consigna'))
   );
 
-  const isTargetTheme = hasConsignadoTerm || hasCartaoConsignadoOuBeneficio || hasEmprestimoEmFolha;
+  const hasNormaConsignacao = (
+    (text.includes('lei') || text.includes('decreto') || text.includes('regulament')) &&
+    (text.includes('consigna') || text.includes('margem') || text.includes('cartão do servidor'))
+  );
+
+  const isTargetTheme = hasConsignadoTerm || hasCartaoConsignadoOuBeneficio || hasEmprestimoEmFolha || hasNormaConsignacao;
   if (!isTargetTheme) {
     return false;
   }

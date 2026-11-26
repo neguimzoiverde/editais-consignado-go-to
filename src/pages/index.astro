@@ -33,7 +33,7 @@ const initialFolhaStats = listFolhaStats();
         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
         </svg>
-        <span>Editais & Chamamentos</span>
+        <span>Processos, Leis & Normas</span>
         <span id="tab-badge-editais" class="px-2 py-0.5 rounded text-[11px] bg-zinc-950/40 text-zinc-950 font-mono font-extrabold">{initialEditais.length}</span>
       </button>
 
@@ -129,7 +129,7 @@ const initialFolhaStats = listFolhaStats();
 
         <!-- Linha 2: Filtros de Prioridade e Escopo -->
         <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-800/50">
-          <!-- Prioridade: Chamamentos Públicos -->
+          <!-- Prioridade: Chamamentos Públicos e Leis/Normas -->
           <div class="flex items-center gap-2" id="chamamento-filter-group">
             <span class="text-xs text-zinc-400 font-medium">Modalidade:</span>
             <button
@@ -139,10 +139,16 @@ const initialFolhaStats = listFolhaStats();
               <span>⭐ Apenas Chamamentos / Credenciamento</span>
             </button>
             <button
+              id="btn-filter-normas-only"
+              class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-zinc-950 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition cursor-pointer"
+            >
+              <span>📜 Leis & Normas Municipais</span>
+            </button>
+            <button
               id="btn-filter-chamamento-all"
               class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-zinc-950 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition cursor-pointer"
             >
-              <span>Todos os Editais</span>
+              <span>Todos os Processos & Normas</span>
             </button>
           </div>
 
@@ -501,12 +507,22 @@ const initialFolhaStats = listFolhaStats();
     }
 
     let activeTab = 'editais';
-    let activeChamamentoOnly = true; // Por padrão, prioriza chamamento público
+    let activeModalidadeFilter = 'chamamentos'; // 'chamamentos' | 'normas' | 'all'
     let activeUf = 'ALL';
     let activeSituacao = 'ALL';
     let searchQuery = '';
     let currentSortColumn = 'prazo_credenciamento';
     let currentSortDirection = 'desc';
+
+    function isItemNorma(item) {
+      if (!item) return false;
+      if (item.is_chamamento === 2) return true;
+      const mod = (item.modalidade || '').toLowerCase();
+      if (mod.includes('lei') || mod.includes('decreto') || mod.includes('norma') || mod.includes('regulament')) return true;
+      const num = (item.numero_edital || '').toLowerCase();
+      if (num.startsWith('lei') || num.startsWith('decreto')) return true;
+      return false;
+    }
 
     // Estado da Aba Catálogo de Prefeituras
     let prefSearchQuery = '';
@@ -555,7 +571,9 @@ const initialFolhaStats = listFolhaStats();
 
     function getSituacaoBadge(situacao) {
       const s = (situacao || '').toLowerCase();
-      if (s === 'aberto' || s === 'em andamento') {
+      if (s === 'vigente' || s.includes('vigente') || s.includes('vigência') || s.includes('vigencia')) {
+        return '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">Vigente</span>';
+      } else if (s === 'aberto' || s === 'em andamento') {
         return '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Aberto</span>';
       } else if (s === 'retificado') {
         return '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">Retificado</span>';
@@ -598,7 +616,7 @@ const initialFolhaStats = listFolhaStats();
         ) && !lower.includes('pncp.gov.br/app/editais');
       };
 
-      // 1º Grau de Importância: Chamamento Público (Documento Direto)
+      // 1º Grau de Importância: Chamamento Público ou Norma Municipal (Documento Direto)
       let chamamentoUrl = null;
       if (item.link_chamamento && item.link_chamamento.trim().startsWith('http')) {
         chamamentoUrl = item.link_chamamento.trim();
@@ -606,9 +624,13 @@ const initialFolhaStats = listFolhaStats();
         chamamentoUrl = item.link_fonte.trim();
       } else if (isDirectDoc(item.link_edital)) {
         chamamentoUrl = item.link_edital.trim();
+      } else if (isItemNorma(item) && item.link_edital && item.link_edital.trim().startsWith('http')) {
+        chamamentoUrl = item.link_edital.trim();
+      } else if (isItemNorma(item) && item.link_fonte && item.link_fonte.trim().startsWith('http')) {
+        chamamentoUrl = item.link_fonte.trim();
       }
 
-      // 2º Grau de Importância: Portal de Compras Públicas / Portal da Prefeitura
+      // 2º Grau de Importância: Portal de Compras Públicas / Portal da Prefeitura / Diário
       let portalComprasUrl = null;
       if (item.link_portal_compras && item.link_portal_compras.trim().startsWith('http')) {
         portalComprasUrl = item.link_portal_compras.trim();
@@ -616,9 +638,11 @@ const initialFolhaStats = listFolhaStats();
         portalComprasUrl = item.link_fonte.trim();
       } else if (item.portal_prefeitura_url && item.portal_prefeitura_url.trim().startsWith('http')) {
         portalComprasUrl = item.portal_prefeitura_url.trim();
+      } else if (isItemNorma(item) && item.link_fonte && item.link_fonte.trim().startsWith('http') && item.link_fonte !== chamamentoUrl) {
+        portalComprasUrl = item.link_fonte.trim();
       }
 
-      // 3º Grau de Importância: Edital / PNCP
+      // 3º Grau de Importância: Edital / PNCP / Publicação Oficial
       let editalUrl = null;
       if (item.link_edital && item.link_edital.trim().startsWith('http')) {
         editalUrl = item.link_edital.trim();
@@ -659,7 +683,7 @@ const initialFolhaStats = listFolhaStats();
 
       const btnTexts = document.querySelectorAll(`.btn-text-${safeKey}`);
       btnTexts.forEach(bt => {
-        bt.textContent = isExpanded ? 'Recolher' : `Ver ${childRows.length} Editais`;
+        bt.textContent = isExpanded ? 'Recolher' : `Ver ${childRows.length} Processos`;
       });
 
       const masterRows = document.querySelectorAll(`.master-row-${safeKey}`);
@@ -680,12 +704,25 @@ const initialFolhaStats = listFolhaStats();
       const countEl = document.getElementById('results-count');
 
       const filtered = allEditais.filter(item => {
-        if (activeChamamentoOnly && item.is_chamamento !== 1) return false;
+        const isNorma = isItemNorma(item);
+        if (activeModalidadeFilter === 'chamamentos') {
+          if (isNorma || item.is_chamamento !== 1) return false;
+        } else if (activeModalidadeFilter === 'normas') {
+          if (!isNorma) return false;
+        }
+
         if (activeUf !== 'ALL' && item.uf !== activeUf) return false;
-        if (activeSituacao !== 'ALL' && (item.situacao || '').toLowerCase() !== activeSituacao.toLowerCase()) return false;
+        if (activeSituacao !== 'ALL') {
+          const s = (item.situacao || '').toLowerCase();
+          if (activeSituacao === 'aberto') {
+            if (s !== 'aberto' && s !== 'em andamento' && s !== 'vigente' && !s.includes('vigente')) return false;
+          } else if (s !== activeSituacao.toLowerCase()) {
+            return false;
+          }
+        }
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
-          const target = `${item.municipio} ${item.orgao} ${item.objeto} ${item.numero_edital} ${item.sistema_averbacao || ''}`.toLowerCase();
+          const target = `${item.municipio} ${item.orgao} ${item.objeto} ${item.numero_edital} ${item.sistema_averbacao || ''} ${item.modalidade || ''}`.toLowerCase();
           if (!target.includes(q)) return false;
         }
         return true;
@@ -717,7 +754,7 @@ const initialFolhaStats = listFolhaStats();
       }
       const groups = Array.from(groupMap.values());
 
-      const sitWeights = { 'aberto': 1, 'em andamento': 1, 'retificado': 2, 'suspenso': 3, 'encerrado': 4 };
+      const sitWeights = { 'aberto': 1, 'em andamento': 1, 'vigente': 1, 'retificado': 2, 'suspenso': 3, 'encerrado': 4 };
 
       // Ordena itens dentro de cada grupo
       for (const g of groups) {
@@ -820,25 +857,48 @@ const initialFolhaStats = listFolhaStats();
 
         // Função interna para renderizar links e botões de ação de um item
         function renderRowActions(item) {
+          const isNorma = isItemNorma(item);
           const links = resolveProcessLinks(item);
 
-          const chamamentoHtml = links.chamamento
-            ? `<a
-                href="${links.chamamento}"
-                target="_blank"
-                rel="noopener noreferrer"
-                onclick="event.stopPropagation()"
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition shadow-sm cursor-pointer whitespace-nowrap"
-                title="1º Prioridade: Baixar Documento Direto do Chamamento"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                <span>1º Doc Chamamento</span>
-              </a>`
-            : `<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium text-zinc-500 bg-zinc-950/80 border border-zinc-800 whitespace-nowrap" title="Chamamento direto não localizado">
-                1º Chamamento: Não encontrado
-              </span>`;
+          let primaryActionHtml = '';
+          if (isNorma) {
+            const docUrl = links.chamamento || links.edital || item.link_fonte || item.link_edital;
+            primaryActionHtml = docUrl
+              ? `<a
+                  href="${docUrl}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onclick="event.stopPropagation()"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-purple-600 hover:bg-purple-500 text-white transition shadow-sm cursor-pointer whitespace-nowrap"
+                  title="Abrir Íntegra da Lei / Norma Municipal Publicada"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  <span>📜 Ver Lei / Norma</span>
+                </a>`
+              : `<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold text-purple-300 bg-purple-950/60 border border-purple-800 whitespace-nowrap">
+                  📜 Lei Municipal
+                </span>`;
+          } else {
+            primaryActionHtml = links.chamamento
+              ? `<a
+                  href="${links.chamamento}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onclick="event.stopPropagation()"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition shadow-sm cursor-pointer whitespace-nowrap"
+                  title="1º Prioridade: Baixar Documento Direto do Chamamento"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  <span>1º Doc Chamamento</span>
+                </a>`
+              : `<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium text-zinc-500 bg-zinc-950/80 border border-zinc-800 whitespace-nowrap" title="Chamamento direto não localizado">
+                  1º Chamamento: Não encontrado
+                </span>`;
+          }
 
           const comprasHtml = links.compras
             ? `<a
@@ -847,15 +907,15 @@ const initialFolhaStats = listFolhaStats();
                 rel="noopener noreferrer"
                 onclick="event.stopPropagation()"
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/20 transition cursor-pointer whitespace-nowrap"
-                title="2º Prioridade: Portal de Compras Públicas / Prefeitura"
+                title="Portal da Prefeitura / Diário Oficial"
               >
                 <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                 </svg>
-                <span>2º Compras</span>
+                <span>${isNorma ? 'Prefeitura' : '2º Compras'}</span>
               </a>`
-            : `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] text-zinc-500 bg-zinc-950/80 border border-zinc-800/80 whitespace-nowrap" title="Portal de compras não localizado">
-                2º Compras: Não encontrado
+            : `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] text-zinc-500 bg-zinc-950/80 border border-zinc-800/80 whitespace-nowrap" title="Portal não localizado">
+                ${isNorma ? 'Prefeitura: N/D' : '2º Compras: Não encontrado'}
               </span>`;
 
           const editalHtml = links.edital
@@ -865,15 +925,15 @@ const initialFolhaStats = listFolhaStats();
                 rel="noopener noreferrer"
                 onclick="event.stopPropagation()"
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition cursor-pointer whitespace-nowrap"
-                title="3º Prioridade: Publicação Oficial no PNCP"
+                title="${isNorma ? 'Publicação / Diário Oficial' : '3º Prioridade: Publicação Oficial no PNCP'}"
               >
                 <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
-                <span>3º PNCP</span>
+                <span>${isNorma ? 'Diário Oficial' : '3º PNCP'}</span>
               </a>`
-            : `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] text-zinc-500 bg-zinc-950/80 border border-zinc-800/80 whitespace-nowrap" title="Edital no PNCP não localizado">
-                3º PNCP: Não encontrado
+            : `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] text-zinc-500 bg-zinc-950/80 border border-zinc-800/80 whitespace-nowrap" title="Publicação não localizada">
+                ${isNorma ? 'Diário: N/D' : '3º PNCP: Não encontrado'}
               </span>`;
 
           const detailHtml = `
@@ -891,7 +951,7 @@ const initialFolhaStats = listFolhaStats();
 
           return `
             <div class="flex items-center justify-end">
-              ${chamamentoHtml}
+              ${primaryActionHtml}
             </div>
             <div class="flex items-center justify-end gap-1.5">
               ${comprasHtml}
@@ -902,6 +962,9 @@ const initialFolhaStats = listFolhaStats();
         }
 
         function getOriginBadge(item) {
+          if (isItemNorma(item) || item.origem?.includes('Diário') || item.origem?.includes('Legislação')) {
+            return `<span class="inline-flex items-center text-[10px] text-purple-400 font-sans mt-0.5 font-bold">📜 Diário / Legislação</span>`;
+          }
           if (item.origem?.includes('+')) {
             return `<span class="inline-flex items-center gap-1 text-[10px] font-sans mt-0.5"><span class="text-cyan-400 font-bold">Portal</span><span class="text-zinc-500 font-bold">+</span><span class="text-emerald-400 font-bold">PNCP</span></span>`;
           } else if (item.origem?.includes('Portal')) {
@@ -946,6 +1009,7 @@ const initialFolhaStats = listFolhaStats();
                 ${folhaPill}
               </td>
               <td class="py-3 px-4 font-mono text-zinc-300 whitespace-nowrap align-middle">
+                ${isItemNorma(item) ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-purple-500/15 text-purple-300 border border-purple-500/30 mb-1">📜 Lei / Norma</span>' : ''}
                 <span class="truncate block max-w-[140px] text-[11px] font-semibold">${item.numero_edital || 'não informado'} ${item.ano ? `(${item.ano})` : ''}</span>
                 ${getOriginBadge(item)}
               </td>
@@ -975,18 +1039,30 @@ const initialFolhaStats = listFolhaStats();
           `;
         }
 
-        // CASO 2: CIDADE COM MÚLTIPLOS EDITAIS (Linha Mestre Agrupadora + Sublinhas Expansíveis)
+        // CASO 2: CIDADE COM MÚLTIPLOS EDITAIS / NORMAS (Linha Mestre Agrupadora + Sublinhas Expansíveis)
         const isExpanded = expandedCityGroups.has(group.safeKey);
+        const countNormas = group.items.filter(i => isItemNorma(i)).length;
+        const countEditais = group.items.length - countNormas;
+        let badgeLabel = `${group.items.length} editais`;
+        if (countEditais === 0) {
+          badgeLabel = `${countNormas} normas`;
+        } else if (countNormas > 0) {
+          badgeLabel = `${group.items.length} itens (${countEditais} ed. + ${countNormas} normas)`;
+        }
+
         const distinctOrgans = Array.from(new Set(group.items.map(i => i.orgao).filter(Boolean))).slice(0, 3);
         const hasEmp = group.items.some(i => i.tem_emprestimo === 'Sim');
         const hasCard = group.items.some(i => i.tipo_cartao && i.tipo_cartao !== 'Não');
-        const openCount = group.items.filter(i => (i.situacao || '').toLowerCase() === 'aberto' || (i.situacao || '').toLowerCase() === 'em andamento').length;
+        const openCount = group.items.filter(i => {
+          const s = (i.situacao || '').toLowerCase();
+          return s === 'aberto' || s === 'em andamento' || s === 'vigente' || s.includes('vigente');
+        }).length;
 
         const masterRowHtml = `
           <tr
             class="master-row-${group.safeKey} hover:bg-zinc-800/60 transition group cursor-pointer border-b border-zinc-800/60 ${isExpanded ? 'bg-zinc-900/90' : 'bg-zinc-950/40'}"
             onclick="toggleCityGroup('${group.safeKey}')"
-            title="Clique para expandir ou recolher os ${group.items.length} editais de ${group.municipio}"
+            title="Clique para expandir ou recolher os ${group.items.length} processos de ${group.municipio}"
           >
             <td class="py-3 px-4 font-medium text-white whitespace-nowrap align-middle">
               <div class="flex items-center gap-1.5">
@@ -994,8 +1070,8 @@ const initialFolhaStats = listFolhaStats();
                   ${group.uf}
                 </span>
                 <span class="font-bold text-white max-w-[130px] truncate" title="${group.municipio}">${group.municipio}</span>
-                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                  <span>${group.items.length} editais</span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${countEditais === 0 ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30' : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'}">
+                  <span>${badgeLabel}</span>
                   <svg class="w-3 h-3 chevron-${group.safeKey} transition-transform duration-200" style="transform: ${isExpanded ? 'rotate(180deg)' : 'rotate(0deg)'}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
                   </svg>
@@ -1009,7 +1085,7 @@ const initialFolhaStats = listFolhaStats();
             </td>
             <td class="py-3 px-4 text-zinc-400 align-middle min-w-[260px] max-w-sm">
               <div class="text-xs text-zinc-200 line-clamp-2 leading-relaxed">
-                <span class="font-semibold text-amber-400">${group.items.length} editais identificados:</span> ${distinctOrgans.join(' · ')}${group.items.length > 3 ? '...' : ''}
+                <span class="font-semibold text-amber-400">${group.items.length} processos identificados:</span> ${distinctOrgans.join(' · ')}${group.items.length > 3 ? '...' : ''}
               </div>
               <div class="text-[10px] text-zinc-500 mt-0.5 flex items-center gap-1">
                 <span>Clique para expandir detalhes individuais</span>
@@ -1026,8 +1102,8 @@ const initialFolhaStats = listFolhaStats();
             </td>
             <td class="py-3 px-4 text-center whitespace-nowrap align-middle">
               ${openCount === group.items.length
-                ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">${openCount} Abertos</span>`
-                : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">${openCount} de ${group.items.length} Abertos</span>`}
+                ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">${openCount} Ativos</span>`
+                : `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/20">${openCount} de ${group.items.length} Ativos</span>`}
             </td>
             <td class="py-3 px-4 text-right whitespace-nowrap align-middle">
               <div class="flex items-center justify-end">
@@ -1035,12 +1111,12 @@ const initialFolhaStats = listFolhaStats();
                   type="button"
                   onclick="event.stopPropagation(); toggleCityGroup('${group.safeKey}')"
                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 shadow-sm transition cursor-pointer"
-                  title="Clique para ver os ${group.items.length} editais de ${group.municipio}"
+                  title="Clique para ver os ${group.items.length} processos de ${group.municipio}"
                 >
                   <svg class="w-3.5 h-3.5 chevron-${group.safeKey} transition-transform duration-200" style="transform: ${isExpanded ? 'rotate(180deg)' : 'rotate(0deg)'}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
                   </svg>
-                  <span class="btn-text-${group.safeKey}">${isExpanded ? 'Recolher' : `Ver ${group.items.length} Editais`}</span>
+                  <span class="btn-text-${group.safeKey}">${isExpanded ? 'Recolher' : (countEditais === 0 ? `Ver ${countNormas} Normas` : `Ver ${group.items.length} Processos`)}</span>
                 </button>
               </div>
             </td>
@@ -1062,6 +1138,7 @@ const initialFolhaStats = listFolhaStats();
                 </div>
               </td>
               <td class="py-2.5 px-4 font-mono text-zinc-300 whitespace-nowrap align-middle">
+                ${isItemNorma(item) ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-purple-500/15 text-purple-300 border border-purple-500/30 mb-1">📜 Lei / Norma</span>' : ''}
                 <span class="truncate block max-w-[140px] text-[11px] font-semibold">${item.numero_edital || 'não informado'} ${item.ano ? `(${item.ano})` : ''}</span>
                 ${getOriginBadge(item)}
               </td>
@@ -1104,11 +1181,23 @@ const initialFolhaStats = listFolhaStats();
       document.getElementById('modal-title').textContent = `${item.municipio} - ${item.numero_edital || 'Edital'}`;
       document.getElementById('modal-orgao').textContent = `${item.orgao} (${item.municipio} - ${item.uf})`;
 
+      const isNorma = isItemNorma(item);
       const chamBadge = document.getElementById('modal-chamamento-badge');
       if (chamBadge) {
-        chamBadge.innerHTML = item.is_chamamento === 1
-          ? '<span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Chamamento Público / Credenciamento</span>'
-          : '<span class="px-2 py-0.5 rounded text-xs font-medium bg-zinc-800 text-zinc-400">Outra Modalidade</span>';
+        if (isNorma) {
+          chamBadge.innerHTML = '<span class="px-2 py-0.5 rounded text-xs font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">📜 Lei / Norma Regulamentadora</span>';
+        } else if (item.is_chamamento === 1) {
+          chamBadge.innerHTML = '<span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">⭐ Chamamento Público / Credenciamento</span>';
+        } else {
+          chamBadge.innerHTML = '<span class="px-2 py-0.5 rounded text-xs font-medium bg-zinc-800 text-zinc-400">Outra Modalidade</span>';
+        }
+      }
+
+      const modalSubhead = document.getElementById('modal-subhead');
+      if (modalSubhead) {
+        modalSubhead.textContent = isNorma
+          ? 'Legislação Municipal de Consignado, Margens e Credenciamento'
+          : 'Credenciamento de Instituições Financeiras e Consignatárias';
       }
 
       document.getElementById('modal-numero').textContent = `${item.numero_edital || 'não informado'} ${item.ano ? `(${item.ano})` : ''}`;
@@ -1256,27 +1345,43 @@ const initialFolhaStats = listFolhaStats();
       // SEÇÃO DE LINKS HIERÁRQUICOS (1º Chamamento -> 2º Compras -> 3º Edital)
       const links = resolveProcessLinks(item);
 
-      // 1º Prioridade: Chamamento Público (Documento Direto)
+      // 1º Prioridade: Chamamento Público ou Lei/Norma Municipal (Documento Direto)
       const slotChamamento = document.getElementById('modal-slot-chamamento');
       if (slotChamamento) {
         if (links.chamamento) {
-          slotChamamento.innerHTML = `
-            <a
-              href="${links.chamamento}"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition shadow-md cursor-pointer"
-            >
-              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              <span>Baixar Documento Direto (PDF/Anexo)</span>
-            </a>
-          `;
+          if (isNorma) {
+            slotChamamento.innerHTML = `
+              <a
+                href="${links.chamamento}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-purple-600 hover:bg-purple-500 text-white transition shadow-md cursor-pointer"
+              >
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span>Acessar Texto Oficial da Lei / Norma</span>
+              </a>
+            `;
+          } else {
+            slotChamamento.innerHTML = `
+              <a
+                href="${links.chamamento}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition shadow-md cursor-pointer"
+              >
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>Baixar Documento Direto (PDF/Anexo)</span>
+              </a>
+            `;
+          }
         } else {
           slotChamamento.innerHTML = `
             <span class="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-zinc-500 bg-zinc-900 border border-zinc-800 rounded-lg">
-              Não encontrado
+              ${isNorma ? 'Texto da norma não indexado' : 'Não encontrado'}
             </span>
           `;
         }
@@ -1726,23 +1831,44 @@ const initialFolhaStats = listFolhaStats();
       }
     });
 
-    // Filtros de Chamamento
+    // Filtros de Modalidade (Chamamentos, Leis & Normas, Todos)
     const btnChamOnly = document.getElementById('btn-filter-chamamento-only');
+    const btnNormasOnly = document.getElementById('btn-filter-normas-only');
     const btnChamAll = document.getElementById('btn-filter-chamamento-all');
 
-    btnChamOnly.addEventListener('click', () => {
-      activeChamamentoOnly = true;
-      btnChamOnly.className = 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg bg-emerald-500 text-zinc-950 transition cursor-pointer';
-      btnChamAll.className = 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-zinc-950 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition cursor-pointer';
-      renderTable();
-    });
+    function updateModalidadeButtons() {
+      const activeClassEmerald = 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg bg-emerald-500 text-zinc-950 shadow-md shadow-emerald-500/20 transition cursor-pointer';
+      const activeClassPurple = 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg bg-purple-500 text-white shadow-md shadow-purple-500/20 transition cursor-pointer';
+      const inactiveClass = 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-zinc-950 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition cursor-pointer';
 
-    btnChamAll.addEventListener('click', () => {
-      activeChamamentoOnly = false;
-      btnChamAll.className = 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg bg-emerald-500 text-zinc-950 transition cursor-pointer';
-      btnChamOnly.className = 'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-zinc-950 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition cursor-pointer';
-      renderTable();
-    });
+      if (btnChamOnly) btnChamOnly.className = activeModalidadeFilter === 'chamamentos' ? activeClassEmerald : inactiveClass;
+      if (btnNormasOnly) btnNormasOnly.className = activeModalidadeFilter === 'normas' ? activeClassPurple : inactiveClass;
+      if (btnChamAll) btnChamAll.className = activeModalidadeFilter === 'all' ? activeClassEmerald : inactiveClass;
+    }
+
+    if (btnChamOnly) {
+      btnChamOnly.addEventListener('click', () => {
+        activeModalidadeFilter = 'chamamentos';
+        updateModalidadeButtons();
+        renderTable();
+      });
+    }
+
+    if (btnNormasOnly) {
+      btnNormasOnly.addEventListener('click', () => {
+        activeModalidadeFilter = 'normas';
+        updateModalidadeButtons();
+        renderTable();
+      });
+    }
+
+    if (btnChamAll) {
+      btnChamAll.addEventListener('click', () => {
+        activeModalidadeFilter = 'all';
+        updateModalidadeButtons();
+        renderTable();
+      });
+    }
 
     // Dropdown de Exportação
     const exportBtn = document.getElementById('export-btn');

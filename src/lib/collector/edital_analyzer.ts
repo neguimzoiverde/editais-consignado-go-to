@@ -49,8 +49,25 @@ export function analyzeEdital(params: {
   // 2. Região
   const regiao = getRegionFromUf(params.uf || '');
 
-  // 3. É Chamamento Público ou Credenciamento?
-  const isChamamento = (
+  // 3. É Chamamento Público ou Credenciamento ou Lei/Norma?
+  const isNorma = (
+    modText.includes('lei') ||
+    modText.includes('decreto') ||
+    modText.includes('norma') ||
+    modText.includes('regulament') ||
+    numText.includes('lei') ||
+    numText.includes('decreto') ||
+    text.includes('regulamenta as consignações') ||
+    text.includes('dispõe sobre as consignações') ||
+    text.includes('dispoe sobre as consignacoes') ||
+    text.includes('cartão do servidor') ||
+    text.includes('cartao do servidor')
+  );
+
+  let isChamamento = 0;
+  if (isNorma) {
+    isChamamento = 2; // 2 = Lei / Norma Municipal Regulamentadora
+  } else if (
     modText.includes('chamamento') ||
     modText.includes('credenciamento') ||
     modText.includes('inexigibilidade') ||
@@ -61,7 +78,9 @@ export function analyzeEdital(params: {
     text.includes('credenciamento') ||
     text.includes('chamada pública') ||
     text.includes('chamada publica')
-  ) ? 1 : 0;
+  ) {
+    isChamamento = 1;
+  }
 
   // 4. Empréstimo Consignado
   const temEmprestimo: 'Sim' | 'Não' = (
@@ -73,22 +92,27 @@ export function analyzeEdital(params: {
     text.includes('credito pessoal') ||
     text.includes('consignação em folha') ||
     text.includes('consignacao em folha') ||
-    text.includes('desconto em folha')
+    text.includes('desconto em folha') ||
+    text.includes('adiantamento salarial')
   ) ? 'Sim' : 'Não';
 
-  // 5. Cartão Consignado / Benefício
+  // 5. Cartão Consignado / Benefício / Cartão do Servidor
   const hasCartaoBeneficio = (
     text.includes('cartão benefício') ||
     text.includes('cartao beneficio') ||
     text.includes('cartão de benefício') ||
-    text.includes('cartao de beneficio')
+    text.includes('cartao de beneficio') ||
+    text.includes('cartão do servidor') ||
+    text.includes('cartao do servidor')
   );
 
   const hasCartaoConsignado = (
     text.includes('cartão consignado') ||
     text.includes('cartao consignado') ||
     text.includes('cartão de crédito consignado') ||
-    text.includes('cartao de credito consignado')
+    text.includes('cartao de credito consignado') ||
+    text.includes('cartão de crédito') ||
+    text.includes('cartao de credito')
   );
 
   let tipoCartao: 'Cartão Consignado' | 'Cartão Benefício' | 'Ambos' | 'Não' = 'Não';
