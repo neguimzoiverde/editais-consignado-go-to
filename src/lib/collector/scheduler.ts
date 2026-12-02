@@ -3,6 +3,7 @@ import { runPncpSync } from './pncp.js';
 import { runAgmSync } from './agm.js';
 import { runKnownPortalsSync } from './prefeitura_portal.js';
 import { runLicitacoesPrefeituraSync } from './licitacoes_prefeitura.js';
+import { runNormasMunicipaisSync } from './normas_municipais.js';
 import { initPrefeiturasCatalog } from './prefeituras_catalog.js';
 import { getStats, logSync, getDb, type Edital } from '../db/database.js';
 
@@ -21,6 +22,8 @@ function normalize(str: string): string {
 export function areSameEdital(editalA: Edital, editalB: Edital): boolean {
   if (normalize(editalA.municipio) !== normalize(editalB.municipio)) return false;
   if (editalA.uf !== editalB.uf) return false;
+  // Nunca mescla uma Lei/Norma Municipal (is_chamamento === 2) com um Chamamento/Edital
+  if (editalA.is_chamamento === 2 || editalB.is_chamamento === 2) return false;
 
   const objA = normalize(editalA.objeto);
   const objB = normalize(editalB.objeto);
@@ -138,17 +141,17 @@ export async function runAllCollectors(targetUfs?: string[]): Promise<{
   portais: { totalFound: number; newItems: number };
   pncp: { totalFound: number; newItems: number; updatedItems: number };
   agm: { totalFound: number; newItems: number; updatedItems: number };
+  normas: { totalFound: number; newItems: number; updatedItems: number };
   mergedCount: number;
   totalFound: number;
   newItems: number;
   updatedItems: number;
 }> {
-  console.log('[Collector Orchestrator] Iniciando varredura multi-fonte (Portais de Prefeituras + PNCP Nacional + Diários)...');
+  console.log('[Collector Orchestrator] Iniciando varredura multi-fonte (Portais de Prefeituras + PNCP Nacional + Diários + Leis/Normas)...');
 
   // Garante catálogo de 5.571 municípios inicializado
   initPrefeiturasCatalog();
 
-  // 1. Varre os portais diretos de prefeituras conhecidos
   // 1. Varre o agregador nacional de prefeituras (licitacoesprefeitura.com.br)
   let lpRes = { totalFound: 0, newItems: 0, updatedItems: 0 };
   try {
@@ -163,15 +166,23 @@ export async function runAllCollectors(targetUfs?: string[]): Promise<{
   // 3. Varre o PNCP Nacional
   const pncpRes = await runPncpSync(targetUfs);
 
-  // 4. Varre Diário Oficial dos Municípios
+  // 4. Varre Diário Oficial dos Municípios (AGM - Editais, Leis e Decretos)
   const agmRes = await runAgmSync();
 
-  // 5. Executa o agrupamento e deduplicação inteligente entre todas as fontes
+  // 5. Varre Leis e Decretos Municipais de Consignado via Querido Diário (Nacional)
+  let normasRes = { totalFound: 0, newItems: 0, updatedItems: 0 };
+  try {
+    normasRes = await runNormasMunicipaisSync(targetUfs);
+  } catch (err) {
+    console.error('[Scheduler] Erro ao varrer Normas Municipais:', err);
+  }
+
+  // 6. Executa o agrupamento e deduplicação inteligente entre fontes de editais (preservando normas)
   const dedupRes = deduplicateAndGroupEditais();
 
-  const totalFound = lpRes.totalFound + portaisRes.totalFound + pncpRes.totalFound + agmRes.totalFound;
-  const newItems = lpRes.newItems + portaisRes.newItems + pncpRes.newItems + agmRes.newItems - dedupRes.mergedCount;
-  const updatedItems = lpRes.updatedItems + pncpRes.updatedItems + agmRes.updatedItems + dedupRes.mergedCount;
+  const totalFound = lpRes.totalFound + portaisRes.totalFound + pncpRes.totalFound + agmRes.totalFound + normasRes.totalFound;
+  const newItems = lpRes.newItems + portaisRes.newItems + pncpRes.newItems + agmRes.newItems + normasRes.newItems - dedupRes.mergedCount;
+  const updatedItems = lpRes.updatedItems + pncpRes.updatedItems + agmRes.updatedItems + normasRes.updatedItems + dedupRes.mergedCount;
 
   logSync({
     timestamp: new Date().toISOString(),
@@ -179,7 +190,7 @@ export async function runAllCollectors(targetUfs?: string[]): Promise<{
     new_count: Math.max(0, newItems),
     updated_count: updatedItems,
     status: 'success',
-    message: `Varredura multi-fonte concluída: LicitaçõesPrefeitura (${lpRes.totalFound}) + Portais Municipais (${portaisRes.totalFound}) + PNCP (${pncpRes.totalFound}) + Diário AGM (${agmRes.totalFound}). ${dedupRes.mergedCount} unificados.`,
+    message: `Varredura multi-fonte concluída: LicitaçõesPrefeitura (${lpRes.totalFound}) + Portais (${portaisRes.totalFound}) + PNCP (${pncpRes.totalFound}) + AGM (${agmRes.totalFound}) + Leis & Normas (${normasRes.totalFound}). ${dedupRes.mergedCount} unificados.`,
   });
 
   return {
@@ -187,6 +198,7 @@ export async function runAllCollectors(targetUfs?: string[]): Promise<{
     portais: portaisRes,
     pncp: pncpRes,
     agm: agmRes,
+    normas: normasRes,
     mergedCount: dedupRes.mergedCount,
     totalFound,
     newItems: Math.max(0, newItems),

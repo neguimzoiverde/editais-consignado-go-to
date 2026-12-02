@@ -137,12 +137,14 @@ const initialFolhaStats = listFolhaStats();
               class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-lg bg-emerald-500 text-zinc-950 transition cursor-pointer"
             >
               <span>⭐ Apenas Chamamentos / Credenciamento</span>
+              <span class="px-1.5 py-0.2 rounded text-[10px] bg-black/20 font-mono font-extrabold">{stats.totalChamamentos}</span>
             </button>
             <button
               id="btn-filter-normas-only"
               class="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg bg-zinc-950 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition cursor-pointer"
             >
               <span>📜 Leis & Normas Municipais</span>
+              <span class="px-1.5 py-0.2 rounded text-[10px] bg-purple-500/20 text-purple-300 font-mono font-extrabold">{stats.totalNormas}</span>
             </button>
             <button
               id="btn-filter-chamamento-all"

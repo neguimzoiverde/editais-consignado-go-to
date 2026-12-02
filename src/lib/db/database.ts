@@ -13,7 +13,7 @@ export interface Edital {
   objeto: string;
   tem_emprestimo: 'Sim' | 'Não';
   tipo_cartao: 'Cartão Consignado' | 'Cartão Benefício' | 'Ambos' | 'Não';
-  situacao: 'aberto' | 'em andamento' | 'encerrado' | 'suspenso' | 'retificado' | 'não informada';
+  situacao: 'aberto' | 'em andamento' | 'vigente' | 'Vigente' | 'encerrado' | 'suspenso' | 'retificado' | 'não informada';
   prazo_credenciamento: string;
   bancos_credenciados: string;
   sistema_averbacao: string;
@@ -592,11 +592,12 @@ export function getStats() {
   const db = getDb();
   const total = (db.prepare('SELECT COUNT(*) as count FROM editais').get() as { count: number }).count;
   const totalChamamentos = (db.prepare('SELECT COUNT(*) as count FROM editais WHERE is_chamamento = 1').get() as { count: number }).count;
-  const abertosBrasil = (db.prepare("SELECT COUNT(*) as count FROM editais WHERE situacao IN ('aberto', 'em andamento')").get() as { count: number }).count;
+  const totalNormas = (db.prepare('SELECT COUNT(*) as count FROM editais WHERE is_chamamento = 2').get() as { count: number }).count;
+  const abertosBrasil = (db.prepare("SELECT COUNT(*) as count FROM editais WHERE lower(situacao) IN ('aberto', 'em andamento', 'vigente')").get() as { count: number }).count;
   const prefeiturasCatalogadas = (db.prepare("SELECT COUNT(*) as count FROM prefeituras").get() as { count: number }).count;
   const novosHoje = (db.prepare("SELECT COUNT(*) as count FROM editais WHERE is_new = 1 AND date(created_at) = date('now')").get() as { count: number }).count;
 
-  return { total, totalChamamentos, abertosBrasil, prefeiturasCatalogadas, novosHoje };
+  return { total, totalChamamentos, totalNormas, abertosBrasil, prefeiturasCatalogadas, novosHoje };
 }
 
 export function logSync(data: Omit<SyncLog, 'id'>) {
